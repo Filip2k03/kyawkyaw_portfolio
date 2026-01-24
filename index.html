@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KyawKyaw 3D Portfolio</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Arial', sans-serif; background: #1a1a1a; }
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            pointer-events: none;
+            font-size: 1.2rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+        /* HTML Overlays for Text (Better quality than 3D text for simple info) */
+        .annotation {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            display: none; /* Hidden by default */
+            text-align: center;
+            pointer-events: none;
+        }
+        h1 { font-size: 4rem; margin: 0; color: #ffeb3b; text-shadow: 0 0 20px rgba(255, 235, 59, 0.5); }
+        .sticky-note {
+            background: #fff740;
+            color: #333;
+            padding: 15px;
+            width: 150px;
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.3);
+            font-size: 0.9rem;
+        }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.4/gsap.min.js"></script>
+</head>
+<body>
+
+    <div id="instructions">Click on items to interact: Door, TV, or Fridge</div>
+    
+    <div id="name-tag" class="annotation">
+        <h1>KyawKyaw</h1>
+        <p>Welcome to my home</p>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+        import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+
+        // --- 1. SETUP SCENE ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x202025);
+        scene.fog = new THREE.Fog(0x202025, 10, 50);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 5, 15); // Start outside
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(5, 10, 7);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // --- 2. CREATE OBJECTS (THE HOUSE) ---
+        const objectsToInteract = [];
+
+        // Floor
+        const floorGeo = new THREE.PlaneGeometry(20, 20);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // --- THE DOOR (Entrance) ---
+        const doorGroup = new THREE.Group();
+        doorGroup.position.set(0, 0, 2); 
+        scene.add(doorGroup);
+
+        // Door Frame
+        const frameGeo = new THREE.BoxGeometry(2.2, 4.2, 0.2);
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x4a3c31 });
+        const frame = new THREE.Mesh(frameGeo, frameMat);
+        frame.position.y = 2.1;
+        doorGroup.add(frame);
+
+        // The Rotating Door
+        const doorPivot = new THREE.Group();
+        doorPivot.position.set(1, 0, 0); // Pivot on the right hinge
+        doorGroup.add(doorPivot);
+
+        const doorGeo = new THREE.BoxGeometry(2, 4, 0.1);
+        const doorMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b });
+        const doorMesh = new THREE.Mesh(doorGeo, doorMat);
+        doorMesh.position.set(-1, 2.1, 0); // Center door relative to pivot
+        doorMesh.castShadow = true;
+        doorMesh.name = "FrontDoor";
+        doorPivot.add(doorMesh);
+        objectsToInteract.push(doorMesh);
+
+
+        // --- THE TV (Living Room) ---
+        const tvGroup = new THREE.Group();
+        tvGroup.position.set(-5, 0, -3);
+        tvGroup.rotation.y = Math.PI / 4;
+        scene.add(tvGroup);
+
+        // TV Stand
+        const standGeo = new THREE.BoxGeometry(3, 1, 1);
+        const standMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+        const stand = new THREE.Mesh(standGeo, standMat);
+        stand.position.y = 0.5;
+        tvGroup.add(stand);
+
+        // TV Screen (Black initially)
+        const screenGeo = new THREE.PlaneGeometry(2.8, 1.6);
+        const screenMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+        const screen = new THREE.Mesh(screenGeo, screenMat);
+        screen.position.set(0, 1.8, 0.1);
+        screen.name = "TV";
+        tvGroup.add(screen);
+        objectsToInteract.push(screen);
+
+        // TV Frame
+        const tvFrameGeo = new THREE.BoxGeometry(3, 1.8, 0.2);
+        const tvFrameMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+        const tvFrame = new THREE.Mesh(tvFrameGeo, tvFrameMat);
+        tvFrame.position.set(0, 1.8, 0);
+        tvGroup.add(tvFrame);
+
+        // --- THE FRIDGE (Kitchen) ---
+        const fridgeGroup = new THREE.Group();
+        fridgeGroup.position.set(5, 0, -3);
+        fridgeGroup.rotation.y = -Math.PI / 4;
+        scene.add(fridgeGroup);
+
+        // Fridge Body
+        const fridgeBodyGeo = new THREE.BoxGeometry(2, 4, 2);
+        const fridgeMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.2 });
+        const fridgeBody = new THREE.Mesh(fridgeBodyGeo, fridgeMat);
+        fridgeBody.position.y = 2;
+        fridgeGroup.add(fridgeBody);
+
+        // Fridge Door (Pivot)
+        const fridgeDoorPivot = new THREE.Group();
+        fridgeDoorPivot.position.set(1, 0, 1.05); // Hinge location
+        fridgeGroup.add(fridgeDoorPivot);
+
+        const fridgeDoorGeo = new THREE.BoxGeometry(2, 3.8, 0.1);
+        const fridgeDoor = new THREE.Mesh(fridgeDoorGeo, fridgeMat);
+        fridgeDoor.position.set(-1, 2, 0);
+        fridgeDoor.name = "Fridge";
+        fridgeDoorPivot.add(fridgeDoor);
+        objectsToInteract.push(fridgeDoor);
+
+        // Sticky Notes (Inside Fridge) - Hidden initially
+        // We create a texture or canvas for the sticky note content
+        function createStickyNoteTexture(text) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff740';
+            ctx.fillRect(0,0,256,256);
+            ctx.font = '30px Arial';
+            ctx.fillStyle = 'black';
+            ctx.fillText(text, 20, 50);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        const noteGeo = new THREE.PlaneGeometry(0.8, 0.8);
+        const noteMat = new THREE.MeshBasicMaterial({ map: createStickyNoteTexture("My Portfolio\nCheck out my\nprojects!") });
+        const note = new THREE.Mesh(noteGeo, noteMat);
+        note.position.set(5, 2.5, -2.9); // Positioned effectively "inside" where the fridge opens
+        note.rotation.y = -Math.PI / 4;
+        note.visible = false; // Hidden until fridge opens
+        scene.add(note);
+
+
+        // --- 3. ANIMATION LOGIC ---
+        
+        // "Layer by Layer" Intro Animation
+        // We start objects with scale Y = 0 and animate them up
+        frame.scale.y = 0;
+        doorMesh.scale.y = 0;
+        fridgeBody.scale.y = 0;
+        
+        gsap.to(frame.scale, { y: 1, duration: 1, delay: 0.5 });
+        gsap.to(doorMesh.scale, { y: 1, duration: 1, delay: 0.5 });
+        gsap.to(fridgeBody.scale, { y: 1, duration: 1, delay: 1 });
+
+        // Raycaster for clicks
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+
+        window.addEventListener('click', (event) => {
+            pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = - (event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(pointer, camera);
+            const intersects = raycaster.intersectObjects(objectsToInteract);
+
+            if (intersects.length > 0) {
+                const object = intersects[0].object;
+                handleInteraction(object.name);
+            }
+        });
+
+        // --- INTERACTION HANDLER ---
+        function handleInteraction(name) {
+            if (name === "FrontDoor") {
+                // Open Door Animation
+                gsap.to(doorPivot.rotation, { y: -Math.PI / 2, duration: 1.5, ease: "power2.inOut" });
+                
+                // Move Camera Inside
+                gsap.to(camera.position, { x: 0, y: 3, z: 5, duration: 2, delay: 0.5 });
+                
+                // Show Name HTML Overlay
+                setTimeout(() => {
+                    const el = document.getElementById('name-tag');
+                    el.style.display = 'block';
+                    gsap.fromTo(el, {opacity:0}, {opacity:1, duration:1});
+                }, 1500);
+            }
+
+            if (name === "TV") {
+                // Change TV Screen Color/Texture
+                // Ideally, use a texture loader here with an image of your CV
+                screen.material.color.set(0x00aaff); // Blue screen on
+                
+                // You would replace this with a TextureLoader for an image of "Business Dev / Estate Agent"
+                const canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 256;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = 'white';
+                ctx.fillRect(0,0,512,256);
+                ctx.fillStyle = 'black';
+                ctx.font = '40px Arial';
+                ctx.fillText("JOB TYPE:", 50, 80);
+                ctx.fillText("- Business Dev", 50, 140);
+                ctx.fillText("- Estate Agent", 50, 200);
+                
+                const tex = new THREE.CanvasTexture(canvas);
+                screen.material = new THREE.MeshBasicMaterial({ map: tex });
+                
+                // Zoom camera to TV
+                gsap.to(camera.position, { x: -3, y: 2, z: 0, duration: 1.5 });
+                gsap.to(camera.rotation, { y: -1, duration: 1.5 }); // Look slightly right
+                
+                // Hide Name Tag
+                document.getElementById('name-tag').style.display = 'none';
+            }
+
+            if (name === "Fridge") {
+                // Open Fridge Door
+                gsap.to(fridgeDoorPivot.rotation, { y: Math.PI / 1.5, duration: 1.5 });
+                
+                // Reveal Sticky Notes
+                note.visible = true;
+                
+                // Zoom to Kitchen
+                gsap.to(camera.position, { x: 3, y: 2.5, z: 0, duration: 1.5 });
+                // Reset rotation to look at fridge
+                camera.lookAt(5, 2, -3);
+
+                // Hide Name Tag
+                document.getElementById('name-tag').style.display = 'none';
+            }
+        }
+
+        // --- 4. RENDER LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Handle Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
